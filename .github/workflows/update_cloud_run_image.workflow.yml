@@ -1,8 +1,11 @@
 name: update cloud run image
 
-# Deploys an image by its commit tag, so the running revision always says which
-# commit it is. "latest" was mutable and was resolved to a bare digest, which
-# made the live version impossible to trace back to the code.
+# Deploys the image built from a given commit and labels the revision with that
+# commit, so the live version can always be traced back to the code. "latest"
+# was mutable and left no record of what was deployed.
+#
+# Deployed by digest: Cloud Run pulls Docker Hub images through mirror.gcr.io,
+# which does not know a freshly pushed tag but resolves digests fine.
 
 on:
   workflow_dispatch:
@@ -37,9 +40,11 @@ jobs:
           sha="${INPUT_SHA:-$GITHUB_SHA}"
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::image_tag must be a full 40-char commit SHA"; exit 1; }
           ref="$IMAGE:minecraft-frontend-$sha"
-          docker manifest inspect "$ref" > /dev/null || { echo "::error::$ref not found; has build frontend run for this commit?"; exit 1; }
-          echo "REF=$ref" >> "$GITHUB_ENV"
-          echo "Deploying \`$ref\`" >> "$GITHUB_STEP_SUMMARY"
+          digest="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          [ -n "$digest" ] || { echo "::error::$ref not found; has build frontend run for this commit?"; exit 1; }
+          echo "REF=$IMAGE@$digest" >> "$GITHUB_ENV"
+          echo "COMMIT=$sha" >> "$GITHUB_ENV"
+          echo "Deploying \`$ref\` (\`$digest\`)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
@@ -54,5 +59,6 @@ jobs:
         run: |
           gcloud run services update aria-mc-server \
             --image="$REF" \
+            --update-labels="commit=$COMMIT" \
             --region="${{ vars.REGION }}" \
             --quiet
