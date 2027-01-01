@@ -70,8 +70,14 @@ resource "google_cloud_run_v2_service" "frontend" {
   }
 
   lifecycle {
+    # Images are deployed by update_cloud_run_image.workflow.yml, which also
+    # labels the revision with its commit; gcloud records itself as the client.
+    # Without ignoring these, every infra apply stripped the commit label.
     ignore_changes = [
       template[0].containers[0].image,
+      template[0].labels["commit"],
+      client,
+      client_version,
     ]
   }
 }
