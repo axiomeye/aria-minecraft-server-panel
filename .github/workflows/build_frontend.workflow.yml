@@ -13,9 +13,13 @@ concurrency:
 
 permissions:
   contents: read
+  id-token: write
 
 env:
-  IMAGE: axiomeye/my-private-images
+  # Same project as the service: Cloud Run pulls it directly. Docker Hub images
+  # went through mirror.gcr.io, which stopped resolving newly pushed tags.
+  REGISTRY: europe-west8-docker.pkg.dev
+  IMAGE: europe-west8-docker.pkg.dev/reflected-gamma-341201/aria-images/panel
 
 jobs:
   test:
@@ -43,20 +47,29 @@ jobs:
     name: "Build & Push"
     needs: test
     runs-on: ubuntu-24.04
-    environment: dockerhub
+    environment: reflected-gamma-341201
 
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
-      - name: Log in to Docker Hub
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ vars.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+
+      - name: Log in to Artifact Registry
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
 
       - name: Build and push image
         run: |
-          docker build -t "$IMAGE:minecraft-frontend-${{ github.sha }}" -t "$IMAGE:minecraft-frontend-latest" ./frontend
-          docker push "$IMAGE:minecraft-frontend-${{ github.sha }}"
-          docker push "$IMAGE:minecraft-frontend-latest"
+          docker build -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:latest" ./frontend
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:latest"
