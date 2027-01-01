@@ -36,7 +36,8 @@ aria-minecraft-server-iac.wiki/
 *.tfvars
 !*.tfvars.example
 
-# Python/
+# Python
+__pycache__/
 .pytest_cache/
 
 # Downloaded from aria-minecraft-server-iac at image build time
