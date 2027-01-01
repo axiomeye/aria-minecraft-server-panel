@@ -28,10 +28,6 @@ resource "google_cloud_run_v2_service" "frontend" {
         value = var.zone
       }
       env {
-        name  = "INSTANCE_NAME"
-        value = var.instance_name
-      }
-      env {
         name  = "GITHUB_REPO_OWNER"
         value = "axiomeye"
       }
@@ -39,7 +35,7 @@ resource "google_cloud_run_v2_service" "frontend" {
         name  = "GITHUB_REPO_NAME"
         value = "aria-minecraft-server-iac"
       }
-env {
+      env {
         name  = "GH_APP_ID"
         value = var.gh_app_id
       }
@@ -47,9 +43,19 @@ env {
         name  = "GH_APP_INSTALLATION_ID"
         value = var.gh_app_installation_id
       }
+      # Read from Secret Manager rather than a Terraform variable, which put the
+      # key in plain text in the service config and in state. The secret and
+      # the runtime SA's accessor grant are managed outside Terraform (the
+      # deploying SA has no Secret Manager admin role). Rotate by adding a
+      # version: gcloud secrets versions add gh-app-private-key --data-file=key.pem
       env {
-        name  = "GH_APP_PRIVATE_KEY"
-        value = var.gh_app_private_key
+        name = "GH_APP_PRIVATE_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = "gh-app-private-key"
+            version = "latest"
+          }
+        }
       }
       env {
         name  = "PAYPAL_URL"

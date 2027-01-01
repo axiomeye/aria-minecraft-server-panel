@@ -18,8 +18,30 @@ env:
   IMAGE: axiomeye/my-private-images
 
 jobs:
+  test:
+    name: "Test"
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ./frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest -q tests
+
   build:
     name: "Build & Push"
+    needs: test
     runs-on: ubuntu-24.04
     environment: dockerhub
 

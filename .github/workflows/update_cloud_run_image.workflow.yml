@@ -1,18 +1,14 @@
 name: update cloud run image
 
+# Deploys an image by its commit tag, so the running revision always says which
+# commit it is. "latest" was mutable and was resolved to a bare digest, which
+# made the live version impossible to trace back to the code.
+
 on:
   workflow_dispatch:
     inputs:
-      image_tag_type:
-        description: "Which image to deploy"
-        required: true
-        type: choice
-        default: "latest"
-        options:
-          - latest
-          - specific
       image_tag:
-        description: "Specific tag (only used when 'specific' is selected above)"
+        description: "Commit SHA to deploy. Empty = the commit this workflow runs on."
         required: false
         default: ""
 
@@ -34,6 +30,17 @@ jobs:
     environment: reflected-gamma-341201
 
     steps:
+      - name: Resolve image
+        env:
+          INPUT_SHA: ${{ inputs.image_tag }}
+        run: |
+          sha="${INPUT_SHA:-$GITHUB_SHA}"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::image_tag must be a full 40-char commit SHA"; exit 1; }
+          ref="$IMAGE:minecraft-frontend-$sha"
+          docker manifest inspect "$ref" > /dev/null || { echo "::error::$ref not found; has build frontend run for this commit?"; exit 1; }
+          echo "REF=$ref" >> "$GITHUB_ENV"
+          echo "Deploying \`$ref\`" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
@@ -43,19 +50,9 @@ jobs:
       - name: Set up gcloud
         uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
 
-      - name: Resolve image digest
-        run: |
-          if [ "${{ github.event.inputs.image_tag_type }}" = "specific" ]; then
-            TAG="${{ github.event.inputs.image_tag }}"
-          else
-            TAG="minecraft-frontend-latest"
-          fi
-          docker pull "$IMAGE:$TAG"
-          echo "RESOLVED=$(docker inspect --format='{{index .RepoDigests 0}}' $IMAGE:$TAG)" >> $GITHUB_ENV
-
       - name: Deploy to Cloud Run
         run: |
           gcloud run services update aria-mc-server \
-            --image="$RESOLVED" \
+            --image="$REF" \
             --region="${{ vars.REGION }}" \
             --quiet

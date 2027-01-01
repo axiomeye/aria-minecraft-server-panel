@@ -1,0 +1,7 @@
+tests/
+requirements-dev.txt
+.env.local
+.env.local.example
+__pycache__/
+.pytest_cache/
+worlds.json

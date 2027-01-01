@@ -35,3 +35,9 @@ aria-minecraft-server-iac.wiki/
 # Ignore tfvars files (may contain sensitive data)
 *.tfvars
 !*.tfvars.example
+
+# Python/
+.pytest_cache/
+
+# Downloaded from aria-minecraft-server-iac at image build time
+frontend/worlds.json
